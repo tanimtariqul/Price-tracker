@@ -61,6 +61,7 @@
   .field span:first-child { color: #555; }
   .field span:last-child { font-weight: 600; text-align: right; }
   .big { font-size: 30px; }
+  .newprice { color: #d32f2f; font-weight: 700; }
   .up { color: #c62828; } .down { color: #2e7d32; }
   .notfound { color: #c62828; font-size: 24px; font-weight: 700; }
   .code { font-size: 34px; font-weight: 700; letter-spacing: 2px; word-break: break-all; margin: 10px 0; }
@@ -212,7 +213,7 @@ function showItem(p, b, code) {
   const card = $("result"); card.replaceChildren();
   card.append(el("div", "itemname", p.name));
   if (show("Show Unit")) addField(card, "Unit", p.unit);
-  if (show("Show New Price")) addField(card, "New Price", p.newP ? p.newP + " SAR" : "", "big");
+  if (show("Show New Price")) addField(card, "New Price", p.newP ? p.newP + " SAR" : "", "big newprice");
   if (show("Show Old Price")) addField(card, "Old Price", p.oldP ? p.oldP + " SAR" : "");
   if (show("Show Price Difference")) { const [t, c] = diffText(p.diff); addField(card, "Difference", t, c); }
   if (show("Show New Price Date")) addField(card, "New Price Date", p.newD);
