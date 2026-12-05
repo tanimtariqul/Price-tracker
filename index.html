@@ -71,6 +71,7 @@
   .list div { padding: 12px 4px; border-bottom: 1px solid #eee; cursor: pointer; }
   .list div small { color: #666; display: block; font-size: 14px; }
   .invlink { color: #0a7cff; margin-left: 12px; text-decoration: underline; }
+  .searchcard { background: #c8e6c9; }
   .themebar { display: flex; justify-content: center; align-items: center; gap: 6px; margin-top: 18px; font-size: 12px; color: #6b7a6f; }
   .sw { width: 30px; height: 16px; border-radius: 8px; border: 0; padding: 0; background: #b7c4ba; position: relative; cursor: pointer; }
   .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
@@ -78,6 +79,7 @@
   body.dark .sw::after { left: 16px; }
   body.dark { background: #0f1712; color: #e8eee9; }
   body.dark .card { background: #1a241d; box-shadow: none; }
+  body.dark .searchcard { background: #1a241d; }
   body.dark input { background: #243029; color: #e8eee9; border-color: #3a4a40; }
   body.dark .status, body.dark .label, body.dark .note, body.dark .themebar { color: #9fb0a4; }
   body.dark .field { border-bottom-color: #2a382f; }
@@ -102,7 +104,7 @@
 
 <div id="result" class="card hidden"></div>
 
-<div class="card">
+<div class="card searchcard">
   <div class="label">Type or paste a barcode number</div>
   <div class="row">
     <input id="codeInput" inputmode="numeric" autocomplete="off" placeholder="e.g. 628...">
@@ -403,7 +405,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "10";
+const APP_VERSION = "11";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
