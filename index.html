@@ -102,14 +102,14 @@
 const CONFIG = {
   SHEET_ID: "1-VGM71McvKc0MHOI_4Sc4IzV1vhmzzGJa2yG1MrChN8",
   PRICE_TAB: "Price tracker",   // main price table
-  PRICE_RANGE: "A8:H",          // data rows only (header is row 7)
+  PRICE_RANGE: "A8:I",          // data rows only (header is row 7); A Name, B Unit, C Per Piece, D New, E Old, F Diff, G New Date, H Old Date, I Supplier
   BARCODE_TAB: "Barcodes",      // barcode -> item name table
   BARCODE_RANGE: "A2:D",        // A Barcode, B Item Name, C Unit, D Note (row 1 = headers)
   SETTINGS_RANGE: "F2:G30"      // F Setting, G Value (YES/NO) (row 1 = headers)
 };
 
 /* Builds the live CSV link for one tab + range, e.g.
-   https://docs.google.com/spreadsheets/d/<ID>/gviz/tq?tqx=out:csv&headers=0&sheet=Price%20tracker&range=A8%3AH */
+   https://docs.google.com/spreadsheets/d/<ID>/gviz/tq?tqx=out:csv&headers=0&sheet=Price%20tracker&range=A8%3AI */
 function sheetUrl(tab, range) {
   return "https://docs.google.com/spreadsheets/d/" + CONFIG.SHEET_ID +
     "/gviz/tq?tqx=out:csv&headers=0&sheet=" + encodeURIComponent(tab) +
@@ -163,7 +163,7 @@ async function loadAll() {
   if (p.status === "rejected") { setStatus(p.reason.message, true); return; }
 
   PRICES = p.value.map(r => ({
-    name: r[0], unit: r[1], newP: r[2], oldP: r[3], diff: r[4], newD: r[5], oldD: r[6], supplier: r[7]
+    name: r[0], unit: r[1], perPiece: r[2], newP: r[3], oldP: r[4], diff: r[5], newD: r[6], oldD: r[7], supplier: r[8]
   })).filter(r => norm(r.name));
 
   BARCODES = b.status === "fulfilled"
@@ -213,6 +213,7 @@ function showItem(p, b, code) {
   const card = $("result"); card.replaceChildren();
   card.append(el("div", "itemname", p.name));
   if (show("Show Unit")) addField(card, "Unit", p.unit);
+  if (show("Show Per Piece Price")) addField(card, "Per Piece Price", p.perPiece ? p.perPiece + " SAR" : "");
   if (show("Show New Price")) addField(card, "New Price", p.newP ? p.newP + " SAR" : "", "big newprice");
   if (show("Show Old Price")) addField(card, "Old Price", p.oldP ? p.oldP + " SAR" : "");
   if (show("Show Price Difference")) { const [t, c] = diffText(p.diff); addField(card, "Difference", t, c); }
