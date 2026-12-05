@@ -57,6 +57,8 @@
   .label { font-size: 15px; color: #666; margin-top: 4px; }
   .itemname { font-size: 26px; font-weight: 700; margin-bottom: 8px; }
   .field { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; gap: 10px; }
+  .field.minor { font-size: 14px; padding: 5px 0; }
+  .field.minor span:last-child { font-weight: 500; }
   .field:last-child { border-bottom: 0; }
   .field span:first-child { color: #555; }
   .field span:last-child { font-weight: 600; text-align: right; }
@@ -195,8 +197,8 @@ function findByBarcode(code) {
 }
 
 /* ===================== RESULT DISPLAY ===================== */
-function addField(card, label, value, cls) {
-  const f = el("div", "field");
+function addField(card, label, value, cls, rowCls) {
+  const f = el("div", "field" + (rowCls ? " " + rowCls : ""));
   f.append(el("span", null, label), el("span", cls || null, value || "—"));
   card.append(f);
 }
@@ -212,13 +214,13 @@ function diffText(v) {
 function showItem(p, b, code) {
   const card = $("result"); card.replaceChildren();
   card.append(el("div", "itemname", p.name));
-  if (show("Show Unit")) addField(card, "Unit", p.unit);
   if (show("Show Per Piece Price")) addField(card, "Per Piece Price", p.perPiece ? p.perPiece + " SAR" : "", "big perpiece");
   if (show("Show New Price")) addField(card, "New Price", p.newP ? p.newP + " SAR" : "");
-  if (show("Show Old Price")) addField(card, "Old Price", p.oldP ? p.oldP + " SAR" : "");
+  if (show("Show Old Price")) addField(card, "Old Price", p.oldP ? p.oldP + " SAR" : "", null, "minor");
   if (show("Show Price Difference")) { const [t, c] = diffText(p.diff); addField(card, "Difference", t, c); }
   if (show("Show New Price Date")) addField(card, "New Price Date", p.newD);
-  if (show("Show Old Price Date")) addField(card, "Old Price Date", p.oldD);
+  if (show("Show Old Price Date")) addField(card, "Old Price Date", p.oldD, null, "minor");
+  if (show("Show Unit")) addField(card, "Unit", p.unit);
   if (show("Show Supplier")) addField(card, "Supplier", p.supplier);
   if (b && b.note && show("Show Note")) card.append(el("div", "note", "Note: " + b.note));
   if (code) card.append(el("div", "note", "Barcode: " + code));
@@ -348,7 +350,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "3";
+const APP_VERSION = "4";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
