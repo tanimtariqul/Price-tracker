@@ -250,10 +250,10 @@ function showItem(p, b, code) {
   card.append(el("div", "itemname", p.name));
   if (show("Show Per Piece Price")) addField(card, "Per Piece Price", p.perPiece ? p.perPiece + " SAR" : "", "big perpiece");
   if (show("Show New Price")) addField(card, "New Price", p.newP ? p.newP + " SAR" : "");
-  if (show("Show Old Price")) addField(card, "Old Price", p.oldP ? p.oldP + " SAR" : "", null, "minor");
+  if (show("Show Old Price")) addField(card, "Old Price", p.oldP ? p.oldP + " SAR" : "");
   if (show("Show Price Difference")) { const [t, c] = diffText(p.diff); addField(card, "Difference", t, c); }
   if (show("Show New Price Date")) addField(card, "New Price Date", p.newD);
-  if (show("Show Old Price Date")) addField(card, "Old Price Date", p.oldD, null, "minor");
+  if (show("Show Old Price Date")) addField(card, "Old Price Date", p.oldD);
   if (show("Show Invoice")) addInvoice(card, p);
   if (show("Show Supplier")) addField(card, "Supplier", p.supplier);
   if (b && b.note && show("Show Note")) card.append(el("div", "note", "Note: " + b.note));
@@ -384,7 +384,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "6";
+const APP_VERSION = "7";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
