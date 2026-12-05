@@ -344,6 +344,22 @@ $("codeBtn").onclick = () => { stopScan(); handleCode($("codeInput").value); };
 $("codeInput").addEventListener("keydown", e => { if (e.key === "Enter") $("codeBtn").click(); });
 $("nameInput").addEventListener("input", nameSearch);
 
+/* ===================== AUTO-UPDATE =====================
+   Home-screen apps keep an old copy of this page. On every open, fetch the
+   newest index.html and, if its APP_VERSION differs, reload once.
+   When you change this file, bump APP_VERSION. */
+const APP_VERSION = "3";
+(async function checkUpdate() {
+  try {
+    const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
+    const m = (await res.text()).match(/const APP_VERSION = "([^"]*)"/);
+    if (m && m[1] !== APP_VERSION && !sessionStorage.getItem("pstried" + m[1])) {
+      sessionStorage.setItem("pstried" + m[1], "1");
+      location.reload();
+    }
+  } catch (e) {}
+})();
+
 loadAll();
 </script>
 </body>
