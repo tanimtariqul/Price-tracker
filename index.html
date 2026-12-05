@@ -38,7 +38,7 @@
 </script>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, system-ui, sans-serif; background: #f2f2f5; color: #111;
+  body { margin: 0; font-family: -apple-system, system-ui, sans-serif; background: #e8f5e9; color: #111;
          padding: env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 20px); font-size: 18px; }
   h1 { font-size: 24px; margin: 14px 0 4px; }
   .status { font-size: 14px; color: #555; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -384,7 +384,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "8";
+const APP_VERSION = "9";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
