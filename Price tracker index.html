@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Price Scan">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Price Scan</title>
+<!--
+=====================================================================
+ PRICE SCAN - READ THIS FIRST
+ 1. What it does: scans a product barcode with the phone camera and shows
+    that item's price details from the "Price Tracker" Google Sheet.
+ 2. Data: NOTHING is stored in this file. Every time the app opens (or you
+    press Refresh) it reads the sheet live through Google's "gviz" CSV links.
+ 3. Lookup: scanned barcode -> "Barcodes" tab (column A) gives the Item Name
+    (column B) -> that exact Item Name is found in "Price tracker" column A
+    -> the row's prices are shown.
+ 4. Settings: "Barcodes" tab columns F:G (Setting | YES/NO) decide which
+    details are shown. Change the sheet, not the code.
+ 5. To point the app at another sheet: change CONFIG.SHEET_ID below.
+ 6. Tab names and cell ranges are also in CONFIG below.
+ 7. The sheet must be shared as "Anyone with the link: Viewer", otherwise
+    the app cannot read it.
+ 8. Scanner library: html5-qrcode 2.3.8 from cdn.jsdelivr.net.
+ 9. Fallbacks: type/paste a barcode number, or search by part of the name.
+10. Everything is in this one file: HTML, CSS (style tag), JavaScript.
+=====================================================================
+-->
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, system-ui, sans-serif; background: #f2f2f5; color: #111;
+         padding: env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 20px); font-size: 18px; }
+  h1 { font-size: 24px; margin: 14px 0 4px; }
+  .status { font-size: 14px; color: #555; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .status.err { color: #b00020; }
+  button { font-size: 20px; border: 0; border-radius: 14px; padding: 16px; width: 100%; font-weight: 600; cursor: pointer; }
+  .primary { background: #0a7cff; color: #fff; font-size: 22px; padding: 20px; margin-top: 12px; }
+  .secondary { background: #fff; color: #0a7cff; border: 2px solid #0a7cff; }
+  .small { width: auto; font-size: 15px; padding: 8px 14px; background: #fff; color: #0a7cff; border: 1px solid #0a7cff; }
+  .card { background: #fff; border-radius: 16px; padding: 16px; margin-top: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  #reader { width: 100%; margin-top: 12px; border-radius: 16px; overflow: hidden; background: #000; }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  input { font-size: 20px; padding: 14px; border-radius: 12px; border: 1px solid #bbb; flex: 1; min-width: 0; }
+  .row button { width: auto; padding: 14px 18px; background: #0a7cff; color: #fff; }
+  .label { font-size: 15px; color: #666; margin-top: 4px; }
+  .itemname { font-size: 26px; font-weight: 700; margin-bottom: 8px; }
+  .field { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; gap: 10px; }
+  .field:last-child { border-bottom: 0; }
+  .field span:first-child { color: #555; }
+  .field span:last-child { font-weight: 600; text-align: right; }
+  .big { font-size: 30px; }
+  .up { color: #c62828; } .down { color: #2e7d32; }
+  .notfound { color: #c62828; font-size: 24px; font-weight: 700; }
+  .code { font-size: 34px; font-weight: 700; letter-spacing: 2px; word-break: break-all; margin: 10px 0; }
+  .note { font-size: 15px; color: #666; margin-top: 6px; }
+  .list div { padding: 12px 4px; border-bottom: 1px solid #eee; cursor: pointer; }
+  .list div small { color: #666; display: block; font-size: 14px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<h1>Price Scan</h1>
+<div id="status" class="status"><span id="statusText">Loading sheet…</span><button class="small" id="refreshBtn">Refresh</button></div>
+
+<button class="primary" id="scanBtn">📷 Scan barcode</button>
+<div id="reader" class="hidden"></div>
+<button class="secondary hidden" id="stopBtn" style="margin-top:8px">Stop camera</button>
+
+<div id="result" class="card hidden"></div>
+
+<div class="card">
+  <div class="label">Type or paste a barcode number</div>
+  <div class="row">
+    <input id="codeInput" inputmode="numeric" autocomplete="off" placeholder="e.g. 628...">
+    <button id="codeBtn">Search</button>
+  </div>
+  <div class="label" style="margin-top:14px">Or search by item name</div>
+  <div class="row"><input id="nameInput" autocomplete="off" placeholder="e.g. sumbul 40"></div>
+  <div id="nameList" class="list"></div>
+</div>
+
+<script>
+/* =====================================================================
+   CONFIG - the only place you normally need to change
+   SHEET_ID is the long code in the sheet's web address:
+   https://docs.google.com/spreadsheets/d/<SHEET_ID>/edit
+   ===================================================================== */
+const CONFIG = {
+  SHEET_ID: "1-VGM71McvKc0MHOI_4Sc4IzV1vhmzzGJa2yG1MrChN8",
+  PRICE_TAB: "Price tracker",   // main price table
+  PRICE_RANGE: "A8:H",          // data rows only (header is row 7)
+  BARCODE_TAB: "Barcodes",      // barcode -> item name table
+  BARCODE_RANGE: "A2:D",        // A Barcode, B Item Name, C Unit, D Note (row 1 = headers)
+  SETTINGS_RANGE: "F2:G30"      // F Setting, G Value (YES/NO) (row 1 = headers)
+};
+
+/* Builds the live CSV link for one tab + range, e.g.
+   https://docs.google.com/spreadsheets/d/<ID>/gviz/tq?tqx=out:csv&headers=0&sheet=Price%20tracker&range=A8%3AH */
+function sheetUrl(tab, range) {
+  return "https://docs.google.com/spreadsheets/d/" + CONFIG.SHEET_ID +
+    "/gviz/tq?tqx=out:csv&headers=0&sheet=" + encodeURIComponent(tab) +
+    "&range=" + encodeURIComponent(range);
+}
+
+/* ===================== Small helpers ===================== */
+const $ = id => document.getElementById(id);
+const norm = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();   // for name matching
+const digits = s => String(s || "").replace(/\D/g, "");
+const codeKey = s => digits(s).replace(/^0+/, "");   // ignore leading zeros (UPC-A vs EAN-13)
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+/* Simple CSV parser (handles quotes and commas inside quotes) */
+function parseCSV(text) {
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+      else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n") { row.push(f); rows.push(row); row = []; f = ""; }
+    else if (c !== "\r") f += c;
+  }
+  if (f !== "" || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+
+/* ===================== SHEET FETCH ===================== */
+let PRICES = [], BARCODES = [], SETTINGS = {};
+
+async function getTab(tab, range) {
+  const res = await fetch(sheetUrl(tab, range), { cache: "no-store" });
+  const text = await res.text();
+  // A private sheet returns a Google login page (HTML) instead of CSV
+  if (!res.ok || text.trim().startsWith("<")) {
+    throw new Error('Cannot read tab "' + tab + '". Is the sheet shared as "Anyone with the link: Viewer" and is the tab name exact?');
+  }
+  return parseCSV(text);
+}
+
+async function loadAll() {
+  setStatus("Loading sheet…");
+  const [p, b, s] = await Promise.allSettled([
+    getTab(CONFIG.PRICE_TAB, CONFIG.PRICE_RANGE),
+    getTab(CONFIG.BARCODE_TAB, CONFIG.BARCODE_RANGE),
+    getTab(CONFIG.BARCODE_TAB, CONFIG.SETTINGS_RANGE)
+  ]);
+  if (p.status === "rejected") { setStatus(p.reason.message, true); return; }
+
+  PRICES = p.value.map(r => ({
+    name: r[0], unit: r[1], newP: r[2], oldP: r[3], diff: r[4], newD: r[5], oldD: r[6], supplier: r[7]
+  })).filter(r => norm(r.name));
+
+  BARCODES = b.status === "fulfilled"
+    ? b.value.map(r => ({ code: r[0], name: r[1], unit: r[2], note: r[3] })).filter(r => codeKey(r.code))
+    : [];
+
+  /* ===================== SETTINGS READING =====================
+     Each row in Barcodes!F:G is "Setting | YES/NO". Anything not written = shown. */
+  SETTINGS = {};
+  if (s.status === "fulfilled") s.value.forEach(r => { if (norm(r[0])) SETTINGS[norm(r[0])] = norm(r[1]) !== "no"; });
+
+  const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  let msg = PRICES.length + " items, " + BARCODES.length + " barcodes · " + t;
+  if (b.status === "rejected") msg += ' · "Barcodes" tab not found';
+  setStatus(msg, b.status === "rejected");
+}
+const show = key => SETTINGS[norm(key)] !== false;   // default YES
+
+function setStatus(text, isErr) { $("statusText").textContent = text; $("status").classList.toggle("err", !!isErr); }
+
+/* ===================== BARCODE LOOKUP =====================
+   barcode -> Barcodes tab row -> Item Name -> Price tracker row */
+function findByBarcode(code) {
+  const k = codeKey(code);
+  const b = BARCODES.find(r => codeKey(r.code) === k);
+  if (!b) return { status: "nobarcode" };
+  const p = PRICES.find(r => norm(r.name) === norm(b.name));
+  return p ? { status: "ok", b, p } : { status: "noitem", b };
+}
+
+/* ===================== RESULT DISPLAY ===================== */
+function addField(card, label, value, cls) {
+  const f = el("div", "field");
+  f.append(el("span", null, label), el("span", cls || null, value || "—"));
+  card.append(f);
+}
+
+function diffText(v) {
+  const n = parseFloat(String(v).replace(/[^\d.\-]/g, ""));
+  if (isNaN(n)) return [v, null];
+  if (n > 0) return ["▲ +" + n.toFixed(2) + " SAR", "up"];
+  if (n < 0) return ["▼ " + n.toFixed(2) + " SAR", "down"];
+  return ["No change", null];
+}
+
+function showItem(p, b, code) {
+  const card = $("result"); card.replaceChildren();
+  card.append(el("div", "itemname", p.name));
+  if (show("Show Unit")) addField(card, "Unit", p.unit);
+  if (show("Show New Price")) addField(card, "New Price", p.newP ? p.newP + " SAR" : "", "big");
+  if (show("Show Old Price")) addField(card, "Old Price", p.oldP ? p.oldP + " SAR" : "");
+  if (show("Show Price Difference")) { const [t, c] = diffText(p.diff); addField(card, "Difference", t, c); }
+  if (show("Show New Price Date")) addField(card, "New Price Date", p.newD);
+  if (show("Show Old Price Date")) addField(card, "Old Price Date", p.oldD);
+  if (show("Show Supplier")) addField(card, "Supplier", p.supplier);
+  if (b && b.note && show("Show Note")) card.append(el("div", "note", "Note: " + b.note));
+  if (code) card.append(el("div", "note", "Barcode: " + code));
+  finishCard(card);
+}
+
+function showNotFound(code, text) {
+  const card = $("result"); card.replaceChildren();
+  card.append(el("div", "notfound", "Not found in Price Tracker"));
+  if (text) card.append(el("div", "note", text));
+  card.append(el("div", "code", code));
+  const copy = el("button", "secondary", "Copy number");
+  copy.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(code).then(() => copy.textContent = "Copied ✓"); };
+  card.append(copy);
+  card.append(el("div", "note", 'To add it: paste this number in the "Barcodes" tab, column A, and the exact Item Name in column B.'));
+  finishCard(card);
+}
+
+function finishCard(card) {
+  const again = el("button", "primary", "📷 Scan again");
+  again.onclick = startScan;
+  card.append(again);
+  card.classList.remove("hidden");
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function handleCode(raw) {
+  const code = digits(raw);
+  if (!code) return;
+  const r = findByBarcode(code);
+  if (r.status === "ok") showItem(r.p, r.b, code);
+  else if (r.status === "noitem") showNotFound(code, 'This barcode is in "Barcodes" as "' + r.b.name + '", but that exact name is not in "Price tracker". Check the spelling.');
+  else showNotFound(code, BARCODES.length ? "" : 'No barcodes loaded yet (is there a "Barcodes" tab?).');
+}
+
+/* ===================== SCANNER (camera) ===================== */
+let scanner = null, scanning = false;
+
+async function startScan() {
+  $("result").classList.add("hidden");
+  if (!window.Html5Qrcode) { setStatus("Scanner did not load. Check internet and refresh.", true); return; }
+  if (scanning) return;
+  $("reader").classList.remove("hidden"); $("stopBtn").classList.remove("hidden");
+  if (!scanner) {
+    const F = Html5QrcodeSupportedFormats;
+    scanner = new Html5Qrcode("reader", {
+      verbose: false,
+      formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128],
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+    });
+  }
+  try {
+    scanning = true;
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: (w, h) => ({ width: Math.floor(Math.min(w * 0.9, 340)), height: Math.floor(Math.min(h * 0.5, 170)) }) },
+      onScan, () => {}
+    );
+    $("reader").scrollIntoView({ behavior: "smooth", block: "center" });
+  } catch (e) {
+    scanning = false; hideReader();
+    setStatus("Camera blocked. Allow camera: iPhone Settings → Safari → Camera → Allow, then try again.", true);
+  }
+}
+
+async function stopScan() {
+  if (scanner && scanning) { scanning = false; try { await scanner.stop(); } catch (e) {} }
+  hideReader();
+}
+function hideReader() { $("reader").classList.add("hidden"); $("stopBtn").classList.add("hidden"); }
+
+async function onScan(text) {
+  if (!scanning) return;          // ignore extra reads of the same barcode
+  await stopScan();
+  if (navigator.vibrate) navigator.vibrate(100);
+  handleCode(text);
+}
+
+/* ===================== NAME SEARCH (fallback) ===================== */
+function nameSearch() {
+  const list = $("nameList"); list.replaceChildren();
+  const words = norm($("nameInput").value).split(" ").filter(Boolean);
+  if (!words.length || words.join("").length < 2) return;
+  PRICES.filter(p => words.every(w => norm(p.name).includes(w))).slice(0, 25).forEach(p => {
+    const d = el("div", null, p.name);
+    d.append(el("small", null, (p.newP ? p.newP + " SAR" : "") + (p.supplier ? " · " + p.supplier : "")));
+    d.onclick = () => { stopScan(); showItem(p, null, null); };
+    list.append(d);
+  });
+  if (!list.children.length) list.append(el("div", null, "No match"));
+}
+
+/* ===================== Buttons ===================== */
+$("scanBtn").onclick = startScan;
+$("stopBtn").onclick = stopScan;
+$("refreshBtn").onclick = () => loadAll().then(nameSearch);
+$("codeBtn").onclick = () => { stopScan(); handleCode($("codeInput").value); };
+$("codeInput").addEventListener("keydown", e => { if (e.key === "Enter") $("codeBtn").click(); });
+$("nameInput").addEventListener("input", nameSearch);
+
+loadAll();
+</script>
+</body>
+</html>
