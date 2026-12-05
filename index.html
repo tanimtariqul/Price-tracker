@@ -71,6 +71,23 @@
   .list div { padding: 12px 4px; border-bottom: 1px solid #eee; cursor: pointer; }
   .list div small { color: #666; display: block; font-size: 14px; }
   .invlink { color: #0a7cff; margin-left: 12px; text-decoration: underline; }
+  .themebar { display: flex; justify-content: center; align-items: center; gap: 6px; margin-top: 18px; font-size: 12px; color: #6b7a6f; }
+  .sw { width: 30px; height: 16px; border-radius: 8px; border: 0; padding: 0; background: #b7c4ba; position: relative; cursor: pointer; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+  body.dark .sw { background: #4caf50; }
+  body.dark .sw::after { left: 16px; }
+  body.dark { background: #0f1712; color: #e8eee9; }
+  body.dark .card { background: #1a241d; box-shadow: none; }
+  body.dark input { background: #243029; color: #e8eee9; border-color: #3a4a40; }
+  body.dark .status, body.dark .label, body.dark .note, body.dark .themebar { color: #9fb0a4; }
+  body.dark .field { border-bottom-color: #2a382f; }
+  body.dark .field span:first-child { color: #9fb0a4; }
+  body.dark .secondary, body.dark .small { background: #1a241d; }
+  body.dark .list div { border-bottom-color: #2a382f; }
+  body.dark .list div small { color: #9fb0a4; }
+  body.dark .perpiece { color: #66bb6a; }
+  body.dark .up { color: #ef5350; } body.dark .down { color: #66bb6a; }
+  body.dark .invlink { color: #64b5f6; }
   .hidden { display: none; }
 </style>
 </head>
@@ -95,6 +112,8 @@
   <div class="row"><input id="nameInput" autocomplete="off" placeholder="e.g. sumbul 40"></div>
   <div id="nameList" class="list"></div>
 </div>
+
+<div class="themebar"><span>Dark</span><button class="sw" id="themeBtn" role="switch" aria-label="Dark theme" aria-checked="false"></button></div>
 
 <script>
 /* =====================================================================
@@ -384,7 +403,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "9";
+const APP_VERSION = "10";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
@@ -395,6 +414,15 @@ const APP_VERSION = "9";
     }
   } catch (e) {}
 })();
+
+/* ===================== DARK THEME SWITCH (small, at the bottom; choice is remembered) ===================== */
+function setDark(on) {
+  document.body.classList.toggle("dark", on);
+  $("themeBtn").setAttribute("aria-checked", on ? "true" : "false");
+  try { localStorage.setItem("ps_dark", on ? "1" : "0"); } catch (e) {}
+}
+$("themeBtn").onclick = () => setDark(!document.body.classList.contains("dark"));
+try { setDark(localStorage.getItem("ps_dark") === "1"); } catch (e) {}
 
 loadAll();
 </script>
