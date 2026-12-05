@@ -24,12 +24,18 @@
  6. Tab names and cell ranges are also in CONFIG below.
  7. The sheet must be shared as "Anyone with the link: Viewer", otherwise
     the app cannot read it.
- 8. Scanner library: html5-qrcode 2.3.8 from cdn.jsdelivr.net.
+ 8. Scanner: zxing-wasm 2.2.4 (ZXing-C++ WASM, readBarcodes) from cdn.jsdelivr.net.
  9. Fallbacks: type/paste a barcode number, or search by part of the name.
 10. Everything is in this one file: HTML, CSS (style tag), JavaScript.
 =====================================================================
 -->
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<!-- Scanner engine: zxing-wasm 2.2.4 (ZXing-C++ compiled to WebAssembly), "zxing-wasm/reader" module.
+     Puts readBarcodes on window.zxingReadBarcodes and downloads the .wasm early. -->
+<script type="module">
+  import { readBarcodes, prepareZXingModule } from "https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.4/dist/es/reader/index.js";
+  window.zxingReadBarcodes = readBarcodes;
+  try { prepareZXingModule({ fireImmediately: true }); } catch (e) {}
+</script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, system-ui, sans-serif; background: #f2f2f5; color: #111;
@@ -42,7 +48,9 @@
   .secondary { background: #fff; color: #0a7cff; border: 2px solid #0a7cff; }
   .small { width: auto; font-size: 15px; padding: 8px 14px; background: #fff; color: #0a7cff; border: 1px solid #0a7cff; }
   .card { background: #fff; border-radius: 16px; padding: 16px; margin-top: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
-  #reader { width: 100%; margin-top: 12px; border-radius: 16px; overflow: hidden; background: #000; }
+  #reader { position: relative; width: 100%; margin-top: 12px; border-radius: 16px; overflow: hidden; background: #000; }
+  #video { width: 100%; display: block; }
+  #guide { position: absolute; left: 6%; right: 6%; top: 32%; bottom: 32%; border: 3px solid rgba(255,255,255,.85); border-radius: 12px; pointer-events: none; }
   .row { display: flex; gap: 8px; margin-top: 8px; }
   input { font-size: 20px; padding: 14px; border-radius: 12px; border: 1px solid #bbb; flex: 1; min-width: 0; }
   .row button { width: auto; padding: 14px 18px; background: #0a7cff; color: #fff; }
@@ -68,7 +76,7 @@
 <div id="status" class="status"><span id="statusText">Loading sheet…</span><button class="small" id="refreshBtn">Refresh</button></div>
 
 <button class="primary" id="scanBtn">📷 Scan barcode</button>
-<div id="reader" class="hidden"></div>
+<div id="reader" class="hidden"><video id="video" playsinline muted autoplay></video><div id="guide"></div></div>
 <button class="secondary hidden" id="stopBtn" style="margin-top:8px">Stop camera</button>
 
 <div id="result" class="card hidden"></div>
@@ -244,45 +252,70 @@ function handleCode(raw) {
   else showNotFound(code, BARCODES.length ? "" : 'No barcodes loaded yet (is there a "Barcodes" tab?).');
 }
 
-/* ===================== SCANNER (camera) ===================== */
-let scanner = null, scanning = false;
+/* ===================== SCANNER (camera) =====================
+   Back camera in HD with continuous autofocus. Each loop copies one video
+   frame to a hidden canvas and decodes it with zxing-wasm readBarcodes.
+   Only the 6 shop formats below are tried. Stops right after a good read. */
+const SCAN_FORMATS = ["EAN-13", "UPC-A", "EAN-8", "UPC-E", "Code128", "Code39"];
+const READER_OPTIONS = { formats: SCAN_FORMATS, tryHarder: true, maxNumberOfSymbols: 1 };
+const canvas = document.createElement("canvas");
+const ctx = canvas.getContext("2d", { willReadFrequently: true });
+let stream = null, scanning = false, timer = null;
 
 async function startScan() {
   $("result").classList.add("hidden");
-  if (!window.Html5Qrcode) { setStatus("Scanner did not load. Check internet and refresh.", true); return; }
   if (scanning) return;
-  $("reader").classList.remove("hidden"); $("stopBtn").classList.remove("hidden");
-  if (!scanner) {
-    const F = Html5QrcodeSupportedFormats;
-    scanner = new Html5Qrcode("reader", {
-      verbose: false,
-      formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128],
-      experimentalFeatures: { useBarCodeDetectorIfSupported: true }
-    });
-  }
+  if (!window.zxingReadBarcodes) { setStatus("Scanner is still loading or could not load. Check internet, wait a second and try again.", true); return; }
   try {
-    scanning = true;
-    await scanner.start(
-      { facingMode: "environment" },
-      { fps: 10, qrbox: (w, h) => ({ width: Math.floor(Math.min(w * 0.9, 340)), height: Math.floor(Math.min(h * 0.5, 170)) }) },
-      onScan, () => {}
-    );
-    $("reader").scrollIntoView({ behavior: "smooth", block: "center" });
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
   } catch (e) {
-    scanning = false; hideReader();
     setStatus("Camera blocked. Allow camera: iPhone Settings → Safari → Camera → Allow, then try again.", true);
+    return;
   }
+  // Ask for continuous autofocus where the phone supports it
+  const track = stream.getVideoTracks()[0];
+  try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
+  const video = $("video");
+  video.srcObject = stream;
+  $("reader").classList.remove("hidden"); $("stopBtn").classList.remove("hidden");
+  try { await video.play(); } catch (e) {}
+  scanning = true;
+  $("reader").scrollIntoView({ behavior: "smooth", block: "center" });
+  scanLoop();
 }
 
-async function stopScan() {
-  if (scanner && scanning) { scanning = false; try { await scanner.stop(); } catch (e) {} }
+async function scanLoop() {
+  if (!scanning) return;
+  const video = $("video");
+  if (video.readyState >= 2 && video.videoWidth) {
+    // Downscale big frames to max 1280px wide: faster, still sharp enough
+    const scale = Math.min(1, 1280 / video.videoWidth);
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    try {
+      const results = await window.zxingReadBarcodes(ctx.getImageData(0, 0, canvas.width, canvas.height), READER_OPTIONS);
+      const hit = results.find(r => r.isValid && r.text);
+      if (scanning && hit) { onScan(hit.text); return; }
+    } catch (e) {}
+  }
+  timer = setTimeout(scanLoop, 80);
+}
+
+function stopScan() {
+  scanning = false;
+  clearTimeout(timer);
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  $("video").srcObject = null;
   hideReader();
 }
 function hideReader() { $("reader").classList.add("hidden"); $("stopBtn").classList.add("hidden"); }
 
-async function onScan(text) {
-  if (!scanning) return;          // ignore extra reads of the same barcode
-  await stopScan();
+function onScan(text) {
+  stopScan();
   if (navigator.vibrate) navigator.vibrate(100);
   handleCode(text);
 }
