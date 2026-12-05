@@ -70,6 +70,7 @@
   .note { font-size: 15px; color: #666; margin-top: 6px; }
   .list div { padding: 12px 4px; border-bottom: 1px solid #eee; cursor: pointer; }
   .list div small { color: #666; display: block; font-size: 14px; }
+  .invlink { color: #0a7cff; margin-left: 12px; text-decoration: underline; }
   .hidden { display: none; }
 </style>
 </head>
@@ -107,7 +108,9 @@ const CONFIG = {
   PRICE_RANGE: "A8:I",          // data rows only (header is row 7); A Name, B Unit, C Per Piece, D New, E Old, F Diff, G New Date, H Old Date, I Supplier
   BARCODE_TAB: "Barcodes",      // barcode -> item name table
   BARCODE_RANGE: "A2:D",        // A Barcode, B Item Name, C Unit, D Note (row 1 = headers)
-  SETTINGS_RANGE: "F2:G30"      // F Setting, G Value (YES/NO) (row 1 = headers)
+  SETTINGS_RANGE: "F2:G30",     // F Setting, G Value (YES/NO) (row 1 = headers)
+  LOG_TAB: "Log",               // invoice links: A Date, C Supplier, J Invoice URL (hidden column; several URLs separated by a space)
+  LOG_RANGE: "A2:J"
 };
 
 /* Builds the live CSV link for one tab + range, e.g.
@@ -143,7 +146,7 @@ function parseCSV(text) {
 }
 
 /* ===================== SHEET FETCH ===================== */
-let PRICES = [], BARCODES = [], SETTINGS = {};
+let PRICES = [], BARCODES = [], SETTINGS = {}, LOG = [];
 
 async function getTab(tab, range) {
   const res = await fetch(sheetUrl(tab, range), { cache: "no-store" });
@@ -157,10 +160,11 @@ async function getTab(tab, range) {
 
 async function loadAll() {
   setStatus("Loading sheet…");
-  const [p, b, s] = await Promise.allSettled([
+  const [p, b, s, lg] = await Promise.allSettled([
     getTab(CONFIG.PRICE_TAB, CONFIG.PRICE_RANGE),
     getTab(CONFIG.BARCODE_TAB, CONFIG.BARCODE_RANGE),
-    getTab(CONFIG.BARCODE_TAB, CONFIG.SETTINGS_RANGE)
+    getTab(CONFIG.BARCODE_TAB, CONFIG.SETTINGS_RANGE),
+    getTab(CONFIG.LOG_TAB, CONFIG.LOG_RANGE)
   ]);
   if (p.status === "rejected") { setStatus(p.reason.message, true); return; }
 
@@ -176,6 +180,10 @@ async function loadAll() {
      Each row in Barcodes!F:G is "Setting | YES/NO". Anything not written = shown. */
   SETTINGS = {};
   if (s.status === "fulfilled") s.value.forEach(r => { if (norm(r[0])) SETTINGS[norm(r[0])] = norm(r[1]) !== "no"; });
+
+  LOG = lg.status === "fulfilled"
+    ? lg.value.map(r => ({ date: r[0], supplier: r[2], urls: (r[9] || "").split(/\s+/).filter(u => /^https?:\/\//.test(u)) })).filter(r => r.urls.length)
+    : [];
 
   const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   let msg = PRICES.length + " items, " + BARCODES.length + " barcodes · " + t;
@@ -211,6 +219,32 @@ function diffText(v) {
   return ["No change", null];
 }
 
+/* Invoice the price came from: Log rows with the same supplier and the same day+month as the item's New Price Date */
+const dayMon = s => { const m = String(s || "").match(/(\d{1,2})\s+([A-Za-z]{3})/); return m ? +m[1] + " " + m[2].toLowerCase() : ""; };
+function findInvoices(p) {
+  const dm = dayMon(p.newD), sup = norm(p.supplier);
+  if (!dm || !sup) return [];
+  const urls = [];
+  LOG.forEach(l => {
+    if (dayMon(l.date) === dm && l.supplier.split("/").some(x => norm(x) === sup))
+      l.urls.forEach(u => { if (!urls.includes(u)) urls.push(u); });
+  });
+  return urls;
+}
+function addInvoice(card, p) {
+  const urls = findInvoices(p);
+  if (!urls.length) return;
+  const f = el("div", "field");
+  const box = el("span");
+  urls.forEach((u, i) => {
+    const a = el("a", "invlink", urls.length > 1 ? "Invoice " + (i + 1) : "Open invoice");
+    a.href = u; a.target = "_blank"; a.rel = "noopener";
+    box.append(a);
+  });
+  f.append(el("span", null, "Invoice"), box);
+  card.append(f);
+}
+
 function showItem(p, b, code) {
   const card = $("result"); card.replaceChildren();
   card.append(el("div", "itemname", p.name));
@@ -220,6 +254,7 @@ function showItem(p, b, code) {
   if (show("Show Price Difference")) { const [t, c] = diffText(p.diff); addField(card, "Difference", t, c); }
   if (show("Show New Price Date")) addField(card, "New Price Date", p.newD);
   if (show("Show Old Price Date")) addField(card, "Old Price Date", p.oldD, null, "minor");
+  if (show("Show Invoice")) addInvoice(card, p);
   if (show("Show Supplier")) addField(card, "Supplier", p.supplier);
   if (b && b.note && show("Show Note")) card.append(el("div", "note", "Note: " + b.note));
   if (code) card.append(el("div", "note", "Barcode: " + code));
@@ -349,7 +384,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "5";
+const APP_VERSION = "6";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
