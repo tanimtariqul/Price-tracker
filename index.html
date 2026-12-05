@@ -109,8 +109,8 @@ const CONFIG = {
   BARCODE_TAB: "Barcodes",      // barcode -> item name table
   BARCODE_RANGE: "A2:D",        // A Barcode, B Item Name, C Unit, D Note (row 1 = headers)
   SETTINGS_RANGE: "F2:G30",     // F Setting, G Value (YES/NO) (row 1 = headers)
-  LOG_TAB: "Log",               // invoice links: A Date, C Supplier, J Invoice URL (hidden column; several URLs separated by a space)
-  LOG_RANGE: "A2:J"
+  LOG_TAB: "Log",               // invoice links: C Supplier, J = invoice date (e.g. 3 Dec) then URL(s) separated by spaces (hidden column, all text)
+  LOG_RANGE: "C2:J"
 };
 
 /* Builds the live CSV link for one tab + range, e.g.
@@ -182,7 +182,7 @@ async function loadAll() {
   if (s.status === "fulfilled") s.value.forEach(r => { if (norm(r[0])) SETTINGS[norm(r[0])] = norm(r[1]) !== "no"; });
 
   LOG = lg.status === "fulfilled"
-    ? lg.value.map(r => ({ date: r[0], supplier: r[2], urls: (r[9] || "").split(/\s+/).filter(u => /^https?:\/\//.test(u)) })).filter(r => r.urls.length)
+    ? lg.value.map(r => { const j = r[7] || ""; return { date: j, supplier: r[0], urls: j.split(/\s+/).filter(u => /^https?:\/\//.test(u)) }; }).filter(r => r.urls.length)
     : [];
 
   const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -384,7 +384,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "7";
+const APP_VERSION = "8";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
