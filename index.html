@@ -70,6 +70,7 @@
   .note { font-size: 15px; color: #666; margin-top: 6px; }
   .list div { padding: 12px 4px; border-bottom: 1px solid #eee; cursor: pointer; }
   .list div small { color: #666; display: block; font-size: 14px; }
+  .list div small .redprice { color: #d00000; font-weight: 700; }
   .invlink { color: #0a7cff; margin-left: 12px; text-decoration: underline; }
   .searchcard { background: #c8e6c9; }
   .themebar { display: flex; justify-content: center; align-items: center; gap: 6px; margin-top: 18px; font-size: 12px; color: #6b7a6f; }
@@ -87,6 +88,7 @@
   body.dark .secondary, body.dark .small { background: #1a241d; }
   body.dark .list div { border-bottom-color: #2a382f; }
   body.dark .list div small { color: #9fb0a4; }
+  body.dark .list div small .redprice { color: #ff5252; }
   body.dark .perpiece { color: #66bb6a; }
   body.dark .up { color: #ef5350; } body.dark .down { color: #66bb6a; }
   body.dark .invlink { color: #64b5f6; }
@@ -386,7 +388,10 @@ function nameSearch() {
   if (!words.length || words.join("").length < 2) return;
   PRICES.filter(p => words.every(w => norm(p.name).includes(w))).slice(0, 25).forEach(p => {
     const d = el("div", null, p.name);
-    d.append(el("small", null, (p.newP ? p.newP + " SAR" : "") + (p.supplier ? " · " + p.supplier : "")));
+    const sm = el("small");
+    if (p.newP) sm.append(el("span", "redprice", p.newP + " SAR"));
+    if (p.supplier) sm.append(document.createTextNode(" · " + p.supplier));
+    d.append(sm);
     d.onclick = () => { stopScan(); showItem(p, null, null); };
     list.append(d);
   });
