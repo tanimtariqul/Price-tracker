@@ -19,7 +19,7 @@
     (column B) -> that exact Item Name is found in "Price tracker" column A
     -> the row's prices are shown.
  3b. Selling Price: typed by the owner in "Barcodes" column E. Blank = not shown.
-     When shown, the number keeps changing colour non-stop.
+     When shown, the number is shown in orange.
  4. Settings: "Barcodes" tab columns F:G (Setting | YES/NO) decide which
     details are shown. Change the sheet, not the code.
  5. To point the app at another sheet: change CONFIG.SHEET_ID below.
@@ -66,9 +66,8 @@
   .field span:last-child { font-weight: 600; text-align: right; }
   .big { font-size: 30px; }
   .perpiece { color: #2e7d32; font-weight: 700; }
-  /* Selling Price: number keeps changing colour the whole time */
-  .sellprice { font-weight: 800; animation: sellflash 2s linear infinite; }
-  @keyframes sellflash { 0%{color:#e53935} 25%{color:#fb8c00} 50%{color:#1e88e5} 75%{color:#8e24aa} 100%{color:#e53935} }
+  /* Selling Price: number shown in orange */
+  .sellprice { font-weight: 800; color: #fb8c00; }
   .up { color: #c62828; } .down { color: #2e7d32; }
   .notfound { color: #c62828; font-size: 24px; font-weight: 700; }
   .code { font-size: 34px; font-weight: 700; letter-spacing: 2px; word-break: break-all; margin: 10px 0; }
