@@ -18,6 +18,8 @@
  3. Lookup: scanned barcode -> "Barcodes" tab (column A) gives the Item Name
     (column B) -> that exact Item Name is found in "Price tracker" column A
     -> the row's prices are shown.
+ 3b. Selling Price: typed by the owner in "Barcodes" column E. Blank = not shown.
+     When shown, the number flashes in changing colours after each search.
  4. Settings: "Barcodes" tab columns F:G (Setting | YES/NO) decide which
     details are shown. Change the sheet, not the code.
  5. To point the app at another sheet: change CONFIG.SHEET_ID below.
@@ -64,6 +66,9 @@
   .field span:last-child { font-weight: 600; text-align: right; }
   .big { font-size: 30px; }
   .perpiece { color: #2e7d32; font-weight: 700; }
+  /* Selling Price: number flashes through colours for a few seconds after each search */
+  .sellprice { font-weight: 800; animation: sellflash .5s linear 8; }
+  @keyframes sellflash { 0%{color:#e53935} 25%{color:#fb8c00} 50%{color:#1e88e5} 75%{color:#8e24aa} 100%{color:#e53935} }
   .up { color: #c62828; } .down { color: #2e7d32; }
   .notfound { color: #c62828; font-size: 24px; font-weight: 700; }
   .code { font-size: 34px; font-weight: 700; letter-spacing: 2px; word-break: break-all; margin: 10px 0; }
@@ -130,7 +135,7 @@ const CONFIG = {
   PRICE_TAB: "Price tracker",   // main price table
   PRICE_RANGE: "A8:I",          // data rows only (header is row 7); A Name, B Unit, C Per Piece, D New, E Old, F Diff, G New Date, H Old Date, I Supplier
   BARCODE_TAB: "Barcodes",      // barcode -> item name table
-  BARCODE_RANGE: "A2:D",        // A Barcode, B Item Name, C Unit, D Note (row 1 = headers)
+  BARCODE_RANGE: "A2:E",        // A Barcode, B Item Name, C Unit, D Note, E Selling Price (typed by owner, optional) (row 1 = headers)
   SETTINGS_RANGE: "F2:G30",     // F Setting, G Value (YES/NO) (row 1 = headers)
   LOG_TAB: "Log",               // invoice links: C Supplier, J = invoice date (e.g. 3 Dec) then URL(s) separated by spaces (hidden column, all text)
   LOG_RANGE: "C2:J"
@@ -196,7 +201,7 @@ async function loadAll() {
   })).filter(r => norm(r.name));
 
   BARCODES = b.status === "fulfilled"
-    ? b.value.map(r => ({ code: r[0], name: r[1], unit: r[2], note: r[3] })).filter(r => codeKey(r.code))
+    ? b.value.map(r => ({ code: r[0], name: r[1], unit: r[2], note: r[3], sell: r[4] })).filter(r => codeKey(r.code) || norm(r.sell))
     : [];
 
   /* ===================== SETTINGS READING =====================
@@ -271,6 +276,9 @@ function addInvoice(card, p) {
 function showItem(p, b, code) {
   const card = $("result"); card.replaceChildren();
   card.append(el("div", "itemname", p.name));
+  /* Selling Price: Barcodes tab column E. Blank = line not shown. */
+  const sb = (b && norm(b.sell)) ? b : BARCODES.find(r => norm(r.name) === norm(p.name) && norm(r.sell));
+  if (sb && show("Show Selling Price")) addField(card, "Selling Price", sb.sell + " SAR", "big sellprice");
   if (show("Show Per Piece Price")) addField(card, "Per Piece Price", p.perPiece ? p.perPiece + " SAR" : "", "big perpiece");
   if (show("Show New Price")) addField(card, "New Price", p.newP ? p.newP + " SAR" : "");
   if (show("Show Old Price")) addField(card, "Old Price", p.oldP ? p.oldP + " SAR" : "");
