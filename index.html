@@ -20,6 +20,9 @@
     -> the row's prices are shown.
  3b. Selling Price: typed by the owner in "Barcodes" column E. Blank = not shown.
      When shown, the number is shown in orange.
+     Column H "Buy Price when Sell set" = the New Price at the time the selling
+     price was set. If the item's New Price is now different, the selling price
+     is hidden and the app asks for a new selling price (then update E and H).
  4. Settings: "Barcodes" tab columns F:G (Setting | YES/NO) decide which
     details are shown. Change the sheet, not the code.
  5. To point the app at another sheet: change CONFIG.SHEET_ID below.
@@ -68,6 +71,7 @@
   .perpiece { color: #2e7d32; font-weight: 700; }
   /* Selling Price: number shown in orange */
   .sellprice { font-weight: 800; color: #fb8c00; }
+  .sellchanged { font-weight: 700; color: #e53935; }
   .up { color: #c62828; } .down { color: #2e7d32; }
   .notfound { color: #c62828; font-size: 24px; font-weight: 700; }
   .code { font-size: 34px; font-weight: 700; letter-spacing: 2px; word-break: break-all; margin: 10px 0; }
@@ -134,7 +138,7 @@ const CONFIG = {
   PRICE_TAB: "Price tracker",   // main price table
   PRICE_RANGE: "A8:I",          // data rows only (header is row 7); A Name, B Unit, C Per Piece, D New, E Old, F Diff, G New Date, H Old Date, I Supplier
   BARCODE_TAB: "Barcodes",      // barcode -> item name table
-  BARCODE_RANGE: "A2:E",        // A Barcode, B Item Name, C Unit, D Note, E Selling Price (typed by owner, optional) (row 1 = headers)
+  BARCODE_RANGE: "A2:H",        // A Barcode, B Item Name, C Unit, D Note, E Selling Price (optional), H Buy Price when Sell set (row 1 = headers; F:G = settings, ignored here)
   SETTINGS_RANGE: "F2:G30",     // F Setting, G Value (YES/NO) (row 1 = headers)
   LOG_TAB: "Log",               // invoice links: C Supplier, J = invoice date (e.g. 3 Dec) then URL(s) separated by spaces (hidden column, all text)
   LOG_RANGE: "C2:J"
@@ -200,7 +204,7 @@ async function loadAll() {
   })).filter(r => norm(r.name));
 
   BARCODES = b.status === "fulfilled"
-    ? b.value.map(r => ({ code: r[0], name: r[1], unit: r[2], note: r[3], sell: r[4] })).filter(r => codeKey(r.code) || norm(r.sell))
+    ? b.value.map(r => ({ code: r[0], name: r[1], unit: r[2], note: r[3], sell: r[4], base: r[7] })).filter(r => codeKey(r.code) || norm(r.sell))
     : [];
 
   /* ===================== SETTINGS READING =====================
@@ -277,7 +281,13 @@ function showItem(p, b, code) {
   card.append(el("div", "itemname", p.name));
   /* Selling Price: Barcodes tab column E. Blank = line not shown. */
   const sb = (b && norm(b.sell)) ? b : BARCODES.find(r => norm(r.name) === norm(p.name) && norm(r.sell));
-  if (sb && show("Show Selling Price")) addField(card, "Selling Price", sb.sell + " SAR", "big sellprice");
+  if (sb && show("Show Selling Price")) {
+    const num = v => parseFloat(String(v || "").replace(/[^\d.\-]/g, ""));
+    const base = num(sb.base), now = num(p.newP);
+    if (!isNaN(base) && !isNaN(now) && Math.abs(base - now) > 0.001)
+      addField(card, "Selling Price", "Buying price changed (" + base.toFixed(2) + " → " + now.toFixed(2) + "). Set a new selling price.", "sellchanged");
+    else addField(card, "Selling Price", sb.sell + " SAR", "big sellprice");
+  }
   if (show("Show Per Piece Price")) addField(card, "Per Piece Price", p.perPiece ? p.perPiece + " SAR" : "", "big perpiece");
   if (show("Show New Price")) addField(card, "New Price", p.newP ? p.newP + " SAR" : "");
   if (show("Show Old Price")) addField(card, "Old Price", p.oldP ? p.oldP + " SAR" : "");
@@ -417,7 +427,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "11";
+const APP_VERSION = "12";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
