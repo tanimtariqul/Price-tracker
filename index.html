@@ -251,7 +251,17 @@ function diffText(v) {
 }
 
 /* Invoice the price came from: Log rows with the same supplier and the same day+month as the item's New Price Date */
-const dayMon = s => { const m = String(s || "").match(/(\d{1,2})\s+([A-Za-z]{3})/); return m ? +m[1] + " " + m[2].toLowerCase() : ""; };
+/* Understands any date style in the sheet: "16 Dec", "16 Dec 2026", "12/16/2026" (M/D/Y), "2026-12-16" -> "16 dec" */
+const MONTHS = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+const dayMon = s => {
+  s = String(s || "").trim(); let m;
+  if ((m = s.match(/(\d{1,2})\s*[- ]\s*([A-Za-z]{3})/))) return +m[1] + " " + m[2].toLowerCase();
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return MONTHS[+m[2] - 1] ? +m[3] + " " + MONTHS[+m[2] - 1] : "";
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/\d{2,4}/))) return MONTHS[+m[1] - 1] ? +m[2] + " " + MONTHS[+m[1] - 1] : "";
+  return "";
+};
+/* Shows every date the same way, e.g. "16 Dec" */
+const niceDate = s => { const d = dayMon(s); return d ? d.replace(/ (\w)/, (x, c) => " " + c.toUpperCase()) : s; };
 function findInvoices(p) {
   const dm = dayMon(p.newD), sup = norm(p.supplier);
   if (!dm || !sup) return [];
@@ -292,8 +302,8 @@ function showItem(p, b, code) {
   if (show("Show New Price")) addField(card, "New Price", p.newP ? p.newP + " SAR" : "");
   if (show("Show Old Price")) addField(card, "Old Price", p.oldP ? p.oldP + " SAR" : "");
   if (show("Show Price Difference")) { const [t, c] = diffText(p.diff); addField(card, "Difference", t, c); }
-  if (show("Show New Price Date")) addField(card, "New Price Date", p.newD);
-  if (show("Show Old Price Date")) addField(card, "Old Price Date", p.oldD);
+  if (show("Show New Price Date")) addField(card, "New Price Date", niceDate(p.newD));
+  if (show("Show Old Price Date")) addField(card, "Old Price Date", niceDate(p.oldD));
   if (show("Show Invoice")) addInvoice(card, p);
   if (show("Show Supplier")) addField(card, "Supplier", p.supplier);
   if (b && b.note && show("Show Note")) card.append(el("div", "note", "Note: " + b.note));
