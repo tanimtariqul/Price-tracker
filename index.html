@@ -144,6 +144,13 @@ const CONFIG = {
   LOG_RANGE: "C2:J"
 };
 
+/* EXTRA SEARCH NAMES - if an item's name contains the word on the left,
+   name search also finds it by the words on the right (other spellings).
+   Add more lines like:  "keyword in item name": "other spelling 1, other spelling 2", */
+const SEARCH_ALIASES = {
+  "sumbulatain": "abu sumbulatein, abu sumbula, abusumbula, sumbultein, sumbultain"
+};
+
 /* Builds the live CSV link for one tab + range, e.g.
    https://docs.google.com/spreadsheets/d/<ID>/gviz/tq?tqx=out:csv&headers=0&sheet=Price%20tracker&range=A8%3AI */
 function sheetUrl(tab, range) {
@@ -155,6 +162,10 @@ function sheetUrl(tab, range) {
 /* ===================== Small helpers ===================== */
 const $ = id => document.getElementById(id);
 const norm = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();   // for name matching
+/* item name + its extra search names (SEARCH_ALIASES) */
+const searchText = name => { const n = norm(name); let t = n;
+  for (const k in SEARCH_ALIASES) if (n.includes(norm(k))) t += " " + norm(SEARCH_ALIASES[k]);
+  return t; };
 const digits = s => String(s || "").replace(/\D/g, "");
 const codeKey = s => digits(s).replace(/^0+/, "");   // ignore leading zeros (UPC-A vs EAN-13)
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -413,7 +424,7 @@ function nameSearch() {
   const list = $("nameList"); list.replaceChildren();
   const words = norm($("nameInput").value).split(" ").filter(Boolean);
   if (!words.length || words.join("").length < 2) return;
-  PRICES.filter(p => words.every(w => norm(p.name).includes(w))).slice(0, 25).forEach(p => {
+  PRICES.filter(p => words.every(w => searchText(p.name).includes(w))).slice(0, 25).forEach(p => {
     const d = el("div", null, p.name);
     const sm = el("small");
     if (p.newP) sm.append(el("span", "redprice", p.newP + " SAR"));
