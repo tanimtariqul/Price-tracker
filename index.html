@@ -30,6 +30,8 @@
  7. The sheet must be shared as "Anyone with the link: Viewer", otherwise
     the app cannot read it.
  8. Scanner: zxing-wasm 2.2.4 (ZXing-C++ WASM, readBarcodes) from cdn.jsdelivr.net.
+ 8b. "+ Add barcode" writes to the sheet through an Apps Script web app
+     (CONFIG.WRITE_URL; script code is in apps-script.gs in this repo).
  9. Fallbacks: type/paste a barcode number, or search by part of the name.
 10. Everything is in this one file: HTML, CSS (style tag), JavaScript.
 =====================================================================
@@ -106,13 +108,35 @@
 <body>
 
 <h1>Price Scan</h1>
-<div id="status" class="status"><span id="statusText">Loading sheet…</span><button class="small" id="refreshBtn">Refresh</button></div>
+<div id="status" class="status"><span id="statusText">Loading sheet…</span><span style="display:flex;gap:6px"><button class="small" id="addBtn">+ Add barcode</button><button class="small" id="refreshBtn">Refresh</button></span></div>
 
 <button class="primary" id="scanBtn">📷 Scan barcode</button>
 <div id="reader" class="hidden"><video id="video" playsinline muted autoplay></video><div id="guide"></div></div>
 <button class="secondary hidden" id="stopBtn" style="margin-top:8px">Stop camera</button>
 
 <div id="result" class="card hidden"></div>
+
+<!-- ADD BARCODE: scan -> pick item (or new item) -> buy price (required) + selling price (optional) -> Save to sheet -->
+<div id="addCard" class="card hidden">
+  <div class="itemname">Add barcode</div>
+  <div class="label">Barcode</div>
+  <div class="row"><input id="addCode" inputmode="numeric" autocomplete="off" placeholder="Scan or type"><button id="addScanBtn">📷</button></div>
+  <div id="addStep2" class="hidden">
+    <div class="label" style="margin-top:14px">Item name</div>
+    <div class="row"><input id="addName" autocomplete="off" placeholder="e.g. sumbul 40"></div>
+    <div id="addList" class="list"></div>
+  </div>
+  <div id="addStep3" class="hidden">
+    <div id="addChosen" class="note" style="font-size:18px;font-weight:700;color:inherit"></div>
+    <div id="addUnitBox" class="hidden"><div class="label" style="margin-top:10px">Unit</div><div class="row"><input id="addUnit" value="Pcs"></div></div>
+    <div class="label" style="margin-top:10px">Buying price (SAR) *</div>
+    <div class="row"><input id="addBuy" inputmode="decimal" autocomplete="off"></div>
+    <div class="label" style="margin-top:10px">Selling price (SAR, optional)</div>
+    <div class="row"><input id="addSell" inputmode="decimal" autocomplete="off" placeholder="e.g. 60-62"></div>
+    <button class="primary" id="addSave">Save</button>
+  </div>
+  <button class="secondary" id="addCancel" style="margin-top:10px">Cancel</button>
+</div>
 
 <div class="card searchcard">
   <div class="label">Type or paste a barcode number</div>
@@ -141,7 +165,9 @@ const CONFIG = {
   BARCODE_RANGE: "A2:H",        // A Barcode, B Item Name, C Unit, D Note, E Selling Price (optional), H Buy Price when Sell set (row 1 = headers; F:G = settings, ignored here)
   SETTINGS_RANGE: "F2:G30",     // F Setting, G Value (YES/NO) (row 1 = headers)
   LOG_TAB: "Log",               // invoice links: C Supplier, J = invoice date (e.g. 3 Dec) then URL(s) separated by spaces (hidden column, all text)
-  LOG_RANGE: "C2:J"
+  LOG_RANGE: "C2:J",
+  /* Apps Script web app link (Deploy -> Web app). Needed only for "Add barcode" (writing to the sheet). */
+  WRITE_URL: ""
 };
 
 /* EXTRA SEARCH NAMES - if an item's name contains the word on the left,
@@ -413,10 +439,83 @@ function stopScan() {
 }
 function hideReader() { $("reader").classList.add("hidden"); $("stopBtn").classList.add("hidden"); }
 
+let scanMode = "find";   // "find" = normal scan, "add" = Add barcode
 function onScan(text) {
   stopScan();
   if (navigator.vibrate) navigator.vibrate(100);
-  handleCode(text);
+  if (scanMode === "add") { scanMode = "find"; addGotCode(text); } else handleCode(text);
+}
+
+/* ===================== ADD BARCODE =====================
+   1 barcode (scan/type; warns if it already exists) -> 2 item name search
+   (pick one, or "new item") -> 3 buying price (auto from sheet, required;
+   changing it asks first) + selling price (optional) -> Save via WRITE_URL.
+   New items / changed prices go to "Price tracker" with supplier "Added by App". */
+let addItem = null, addIsNew = false;
+const num = v => parseFloat(String(v || "").replace(/[^\d.\-]/g, ""));
+function openAdd() {
+  stopScan(); $("result").classList.add("hidden");
+  ["addCode","addName","addBuy","addSell"].forEach(i => $(i).value = "");
+  $("addList").replaceChildren(); $("addStep2").classList.add("hidden"); $("addStep3").classList.add("hidden");
+  $("addCard").classList.remove("hidden");
+  scanMode = "add"; startScan();
+}
+function closeAdd() { scanMode = "find"; stopScan(); $("addCard").classList.add("hidden"); }
+function addGotCode(raw) {
+  const code = digits(raw); if (!code) return;
+  $("addCode").value = code;
+  const ex = BARCODES.filter(r => codeKey(r.code) === codeKey(code) && norm(r.name));
+  if (ex.length && !confirm("⚠️ This barcode already exists (" + ex.map(r => r.name).join(", ") + ").\nAdd it again for this item?")) return;
+  $("addStep2").classList.remove("hidden"); $("addStep3").classList.add("hidden");
+  $("addName").focus();
+}
+function addSearch() {
+  const list = $("addList"); list.replaceChildren();
+  const typed = $("addName").value.trim(), words = norm(typed).split(" ").filter(Boolean);
+  if (words.join("").length < 2) return;
+  const hits = PRICES.filter(p => words.every(w => searchText(p.name).includes(w))).slice(0, 25);
+  hits.forEach(p => {
+    const d = el("div", null, p.name), sm = el("small");
+    if (p.newP) sm.append(el("span", "redprice", p.newP + " SAR"));
+    if (p.supplier) sm.append(document.createTextNode(" · " + p.supplier));
+    d.append(sm); d.onclick = () => addChoose(p, false); list.append(d);
+  });
+  if (!hits.length) list.append(el("div", "note", "⚠️ Item not found, seems like a new item."));
+  const n = el("div", null, "➕ Add \"" + typed + "\" as a new item");
+  n.style.color = "#0a7cff"; n.onclick = () => addChoose({ name: typed }, true); list.append(n);
+}
+function addChoose(p, isNew) {
+  addItem = p; addIsNew = isNew;
+  $("addList").replaceChildren();
+  $("addChosen").textContent = (isNew ? "New item: " : "") + p.name;
+  $("addUnitBox").classList.toggle("hidden", !isNew);
+  $("addBuy").value = isNew ? "" : (isNaN(num(p.newP)) ? "" : num(p.newP));
+  const sb = BARCODES.find(r => norm(r.name) === norm(p.name) && norm(r.sell));
+  $("addSell").value = sb ? sb.sell : "";
+  $("addStep3").classList.remove("hidden");
+  $("addBuy").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+async function addSave() {
+  const code = digits($("addCode").value), buy = num($("addBuy").value), sell = $("addSell").value.trim();
+  if (!code) { alert("Barcode is missing."); return; }
+  if (!addItem || !norm(addItem.name)) { alert("Choose an item first."); return; }
+  if (isNaN(buy) || buy <= 0) { alert("Buying price is required."); return; }
+  const old = num(addItem.newP);
+  if (!addIsNew && !isNaN(old) && Math.abs(old - buy) > 0.001 &&
+      !confirm("⚠️ This item already has a buying price (" + old + " SAR).\nChange it to " + buy + " SAR?")) return;
+  if (!CONFIG.WRITE_URL) { alert("Saving is not set up yet: the Apps Script link (WRITE_URL) is missing."); return; }
+  const btn = $("addSave"); btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const res = await fetch(CONFIG.WRITE_URL, { method: "POST", body: JSON.stringify({
+      action: "addBarcode", barcode: code, name: addItem.name.trim(), isNew: addIsNew,
+      unit: $("addUnit").value.trim(), buy: buy, sell: sell }) });
+    const r = await res.json();
+    if (!r.ok) throw new Error(r.error || "Save failed");
+    closeAdd(); await loadAll();
+    setStatus("Saved ✓ · " + $("statusText").textContent);
+    handleCode(code);
+  } catch (e) { alert("Could not save: " + e.message); }
+  btn.disabled = false; btn.textContent = "Save";
 }
 
 /* ===================== NAME SEARCH (fallback) ===================== */
@@ -438,7 +537,13 @@ function nameSearch() {
 
 /* ===================== Buttons ===================== */
 $("scanBtn").onclick = startScan;
-$("stopBtn").onclick = stopScan;
+$("stopBtn").onclick = () => { scanMode = "find"; stopScan(); };
+$("addBtn").onclick = openAdd;
+$("addCancel").onclick = closeAdd;
+$("addScanBtn").onclick = () => { scanMode = "add"; startScan(); };
+$("addCode").addEventListener("change", () => addGotCode($("addCode").value));
+$("addName").addEventListener("input", addSearch);
+$("addSave").onclick = addSave;
 $("refreshBtn").onclick = () => loadAll().then(nameSearch);
 $("codeBtn").onclick = () => { stopScan(); handleCode($("codeInput").value); };
 $("codeInput").addEventListener("keydown", e => { if (e.key === "Enter") $("codeBtn").click(); });
@@ -448,7 +553,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "12";
+const APP_VERSION = "13";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
