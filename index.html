@@ -544,7 +544,7 @@ $("addScanBtn").onclick = () => { scanMode = "add"; startScan(); };
 $("addCode").addEventListener("change", () => addGotCode($("addCode").value));
 $("addName").addEventListener("input", addSearch);
 $("addSave").onclick = addSave;
-$("refreshBtn").onclick = () => loadAll().then(nameSearch);
+$("refreshBtn").onclick = () => { location.href = location.pathname + "?r=" + Date.now(); };
 $("codeBtn").onclick = () => { stopScan(); handleCode($("codeInput").value); };
 $("codeInput").addEventListener("keydown", e => { if (e.key === "Enter") $("codeBtn").click(); });
 $("nameInput").addEventListener("input", nameSearch);
