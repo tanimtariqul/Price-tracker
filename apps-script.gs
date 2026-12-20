@@ -79,6 +79,8 @@ function addBarcode(d) {
     }
   }
 
+  if (priceNote && typeof sortTable_ === "function") sortTable_(pt);   // same red/green sort as the onEdit script
+
   /* ---------- Barcodes ---------- */
   const bc = ss.getSheetByName(PS.BARCODE_TAB);
   const bl = Math.max(bc.getLastRow(), 2);

@@ -167,7 +167,7 @@ const CONFIG = {
   LOG_TAB: "Log",               // invoice links: C Supplier, J = invoice date (e.g. 3 Dec) then URL(s) separated by spaces (hidden column, all text)
   LOG_RANGE: "C2:J",
   /* Apps Script web app link (Deploy -> Web app). Needed only for "Add barcode" (writing to the sheet). */
-  WRITE_URL: ""
+  WRITE_URL: "https://script.google.com/macros/s/AKfycbxvlDnshITtnOsesJ_htghS8jkQICbtUerNPgACz_kykqery1LTCcxdQ_wXkNFAgxfA/exec"
 };
 
 /* EXTRA SEARCH NAMES - if an item's name contains the word on the left,
@@ -553,7 +553,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "13";
+const APP_VERSION = "14";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
