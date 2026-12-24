@@ -1,6 +1,6 @@
 # Price Scan
 
-A small phone web app for a family grocery shop in Saudi Arabia. You scan a product barcode with the phone camera and it shows that item's buying price, selling price, dates, supplier and invoice, all taken from the owner's **"Price Tracker" Google Sheet**. The app can also **add barcodes and prices back to the sheet** using the "+ Add barcode" button.
+A small phone web app for a family grocery shop in Saudi Arabia. You scan a product barcode with the phone camera and it shows that item's buying price, selling price, dates, supplier and invoice, all taken from the owner's **"Price Tracker" Google Sheet**. The app can also **add barcodes and prices back to the sheet** using the "+ Add item" button.
 
 This README is written so that any person or AI can understand and change the app safely.
 
@@ -11,7 +11,7 @@ This README is written so that any person or AI can understand and change the ap
 | File | What it is |
 |---|---|
 | `index.html` | **The whole app**: HTML, CSS (in `<style>`) and JavaScript (in `<script>`). There is no build step, no framework and no npm. Edit it and push. |
-| `apps-script.gs` | Google Apps Script code that **writes** to the sheet (used only by "+ Add barcode"). This repo only keeps a copy. The live version is inside the Google Sheet (Extensions → Apps Script, file `PriceScanWrite`). |
+| `apps-script.gs` | Google Apps Script code that **writes** to the sheet (used only by "+ Add item"). This repo only keeps a copy. The live version is inside the Google Sheet (Extensions → Apps Script, file `PriceScanWrite`). |
 | `README.md` | This file. |
 
 The app is a static page served from this GitHub repo. The owner opens it on his iPhone and has it saved to the Home Screen.
@@ -21,7 +21,7 @@ The app is a static page served from this GitHub repo. The owner opens it on his
 ## 2. How data flows
 
 ```
-             READ (every open)                          WRITE (+ Add barcode only)
+             READ (every open)                          WRITE (+ Add item only)
 Google Sheet ──gviz CSV links──► index.html  ──POST JSON──► Apps Script web app ──► Google Sheet
 ```
 
@@ -73,11 +73,11 @@ The app reads `C2:J`. **C** = Supplier (several can be joined with `/`). **J** (
 
 1. **Title "Price Scan"**
 2. **Status line** shows `N items, M barcodes · time`, or an error in red. On the right are two small buttons:
-   - **+ Add barcode**: opens the add flow (section 8).
+   - **+ Add item**: opens the add flow (section 8).
    - **Refresh**: **reloads the whole page** (`location.href = pathname + "?r=" + timestamp`). The app returns to its empty start state (no result card, no search text, camera off) and downloads the newest sheet data. Dark mode stays as it was, because it is saved in localStorage. *(Changed on 20 Dec 2026. Before that, Refresh only re-read the sheet and kept the current screen.)*
 3. **📷 Scan barcode**: big blue button. It opens the back camera with a white guide box and a **Stop camera** button.
 4. **Result card**: appears after a scan or search (section 5).
-5. **Add barcode card**: hidden unless the add flow is open.
+5. **Add item card**: hidden unless the add flow is open.
 6. **Search card** (light green):
    - "Type or paste a barcode number" + Search button (Enter also works).
    - "Or search by item name": a live list as you type (2+ characters, every word must match, maximum 25 results). Each row shows the name, the New Price in **red** and the supplier. Tapping a row opens its result card.
@@ -131,23 +131,23 @@ To add a new optional line: write `if (show("Show Something")) addField(...)` in
 
 ---
 
-## 8. + Add barcode flow (owner's rules)
+## 8. + Add item flow (owner's rules, 24 Dec 2026)
 
-1. Tap **+ Add barcode**. The camera opens right away (you can also type the code, or tap 📷 again).
-2. **Barcode already exists?** A confirm box appears: *"This barcode already exists (item). Add it again for this item?"* Yes continues, No stops.
-3. **Item name:** type it, and a live list from `Price tracker` appears (same search as the name search). Tap the right item.
-   - If nothing matches: *"⚠️ Item not found, seems like a new item."*
-   - There is always a **➕ Add "typed text" as a new item** row. New items also ask for **Unit** (default `Pcs`).
-4. **Buying price (required):** filled in automatically with the item's current New Price. If you change it, a confirm box appears on Save: *"This item already has a buying price (X SAR). Change it to Y SAR?"*
-5. **Selling price (optional):** pre-filled if the item already has one. Free text (e.g. `60-62`).
-6. **Save** POSTs `{action:"addBarcode", barcode, name, isNew, unit, buy, sell}`. On success the app closes the card, reloads the sheet, shows "Saved ✓" and opens the item's result card.
+One form, for items with or without a barcode (e.g. fish sold per kg).
+
+1. **Item name (required):** matching items from `Price tracker` are listed. Tap one to edit it, or keep the typed name for a new item.
+2. **Unit:** asked for new items only (Kg, Pcs, Bag...). Kg items show "Per Kg Price".
+3. **Barcode (optional):** scan or type. If it already belongs to another item, a confirm box appears.
+4. **Buying price (required, always):** filled from the sheet for existing items; changing it asks first.
+5. **Selling price (optional):** free text (e.g. `60-62`). If the buying price changed and the selling price did not, the app asks before keeping it.
+6. **Save** POSTs `{action:"addBarcode", barcode, name, isNew, unit, buy, sell}` (barcode may be empty).
 
 ### What `apps-script.gs` does with it
-- **New item:** inserts a row at row 8 of `Price tracker` (copies the formatting of the row below) with Name, Unit, New Price = buy, New Date = today, Supplier = **`Added by App`**, and F = `=D-E` formula.
-- **Existing item with a different buy price:** old New Price → E, old New Date → H, buy → D, today → G, Supplier → `Added by App`, and Per Piece is rescaled in proportion.
+- **New item:** inserts a row at row 8 of `Price tracker` (copies the formatting of the row below) with Name, Unit, New Price = buy, New Date = today, Supplier = **`Added by App`**, Old Price = buy, and the C and F formulas.
+- **Existing item with a different buy price:** old New Price → E, old New Date → H, buy → D, today → G, Supplier → `Added by App`, and the C formula is rewritten.
 - Same price → `Price tracker` is not touched.
 - Then it calls `sortTable_(pt)` if that function exists in the sheet's scripts.
-- **Barcodes tab:** if the same barcode + same item already has a row, that row is updated. Otherwise the first empty row (A and B empty) is used, or a new row at the end. It writes A (as text), B, and only if a selling price was given, E = sell and H = buy.
+- **Barcodes tab:** if the same barcode + same item already has a row, that row is updated; an item saved earlier without a barcode gets the barcode on its own row; with no barcode, only the selling price is saved by item name. Otherwise the first empty row (A and B empty) is used, or a new row at the end. It writes A (as text), B, and only if a selling price was given, E = sell and H = buy.
 - Uses `LockService` so two saves can't clash.
 
 "Added by App" lets the owner tell app entries apart from manual entries.
@@ -196,5 +196,5 @@ Home Screen web apps keep an old copy of the page. On every open, the app downlo
 - Selling Price line (orange); Difference line hidden (13 Dec 2026).
 - Stale selling price check with column H (16 Dec 2026).
 - Invoice links from the `Log` tab; uniform date format; dark mode switch; name-search aliases; auto-update with `APP_VERSION`.
-- **+ Add barcode** with the Apps Script write endpoint, live (20 Dec 2026).
+- **+ Add item** with the Apps Script write endpoint, live (20 Dec 2026).
 - **Refresh** now reloads the page to the empty start screen (20 Dec 2026).

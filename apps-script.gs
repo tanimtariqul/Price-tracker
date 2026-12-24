@@ -1,6 +1,6 @@
 /* =====================================================================
    PRICE SCAN - WRITE ENDPOINT (Google Apps Script)
-   Used by the web app's "+ Add barcode" button.
+   Used by the web app's "+ Add item" button (barcode is optional).
    Setup (once): Price Tracker sheet -> Extensions -> Apps Script ->
    add a new file, paste this code, Save -> Deploy -> New deployment ->
    type "Web app", Execute as "Me", Who has access "Anyone" -> Deploy ->
@@ -12,11 +12,13 @@
      C Per Piece, D New, E Old, F Diff formula, G New Date, H Old Date, I Supplier):
      * new item  -> new row at row 8, supplier "Added by App"
      * existing item with a different buying price -> old price/date move to E/H,
-       new price/today go to D/G, supplier "Added by App", Per Piece scaled
+       new price/today go to D/G, supplier "Added by App"
    - Barcodes tab (A Barcode, B Item Name, E Selling Price, H Buy Price when
      Sell set; F:G are settings and are never touched):
      * same barcode + same item already there -> that row is updated
-     * otherwise -> first empty row in column A
+     * same item saved earlier without a barcode -> the barcode goes on that row
+     * no barcode (fish etc.) -> only the selling price is saved, by item name
+     * otherwise -> first empty row
    ===================================================================== */
 const PS = { PRICE_TAB: "Price tracker", FIRST_ROW: 8, BARCODE_TAB: "Barcodes", APP_SUPPLIER: "Added by App" };
 
@@ -41,10 +43,14 @@ function out(o) {
 const normName = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
 const codeKey = s => String(s || "").replace(/\D/g, "").replace(/^0+/, "");
 
+/* Same formula as the rest of column C: price / pack count in the name (4x10kg -> /4) */
+const perPieceFormula = r => '=IF(D' + r + '="","",IF(B' + r + '="Pcs",D' + r + ',IFERROR(ROUND(D' + r +
+  '/VALUE(REGEXEXTRACT(A' + r + ',"(\\d+)\\s*x\\s*[\\d.]+")),2),D' + r + ')))';
+
 function addBarcode(d) {
   const name = String(d.name || "").trim(), code = String(d.barcode || "").replace(/\D/g, "");
   const buy = Number(d.buy), sell = String(d.sell || "").trim();
-  if (!name || !code) throw new Error("Barcode and item name are required");
+  if (!name) throw new Error("Item name is required");
   if (!(buy > 0)) throw new Error("Buying price is required");
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -60,7 +66,8 @@ function addBarcode(d) {
     const r = PS.FIRST_ROW;
     pt.insertRowBefore(r);
     pt.getRange(r + 1, 1, 1, 9).copyTo(pt.getRange(r, 1, 1, 9), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
-    pt.getRange(r, 1, 1, 9).setValues([[name, d.unit || "Pcs", "", buy, "", "", today, "", PS.APP_SUPPLIER]]);
+    pt.getRange(r, 1, 1, 9).setValues([[name, d.unit || "Pcs", "", buy, buy, "", today, "", PS.APP_SUPPLIER]]);
+    pt.getRange(r, 3).setFormula(perPieceFormula(r));
     pt.getRange(r, 6).setFormulaR1C1("=RC[-2]-RC[-1]");
     priceNote = "new item";
   } else {
@@ -73,8 +80,7 @@ function addBarcode(d) {
       pt.getRange(r, 4).setValue(buy);             // D New Price
       pt.getRange(r, 7).setValue(today);           // G New Date
       pt.getRange(r, 9).setValue(PS.APP_SUPPLIER); // I Supplier
-      const per = Number(row[2]);
-      if (per > 0 && oldNew > 0) pt.getRange(r, 3).setValue(Math.round(per * buy / oldNew * 100) / 100);
+      pt.getRange(r, 3).setFormula(perPieceFormula(r)); // C Per Piece
       priceNote = "price changed";
     }
   }
@@ -85,15 +91,27 @@ function addBarcode(d) {
   const bc = ss.getSheetByName(PS.BARCODE_TAB);
   const bl = Math.max(bc.getLastRow(), 2);
   const ab = bc.getRange(2, 1, bl - 1, 2).getValues();
-  let br = ab.findIndex(r => codeKey(r[0]) === codeKey(code) && normName(r[1]) === normName(name));
-  if (br < 0) br = ab.findIndex(r => !String(r[0]).trim() && !String(r[1]).trim());
-  const row = br < 0 ? bl + 1 : br + 2;
-  bc.getRange(row, 1).setNumberFormat("@").setValue(code);
-  bc.getRange(row, 2).setValue(name);
-  if (sell) {
-    bc.getRange(row, 5).setValue(sell);
-    bc.getRange(row, 8).setValue(buy);   // buy price when the selling price was set
+  const hasName = r => normName(r[1]) === normName(name), noCode = r => !String(r[0]).trim();
+  let rows = [];                                        // sheet rows to write
+  if (code) {
+    let i = ab.findIndex(r => hasName(r) && codeKey(r[0]) === codeKey(code));
+    if (i < 0) i = ab.findIndex(r => hasName(r) && noCode(r));
+    if (i >= 0) rows = [i + 2];
+  } else {
+    ab.forEach((r, i) => { if (hasName(r)) rows.push(i + 2); });
   }
+  if (!rows.length && (code || sell)) {
+    const i = ab.findIndex(r => noCode(r) && !String(r[1]).trim());
+    rows = [i < 0 ? bl + 1 : i + 2];
+  }
+  rows.forEach(row => {
+    if (code) bc.getRange(row, 1).setNumberFormat("@").setValue(code);
+    bc.getRange(row, 2).setValue(name);
+    if (sell) {
+      bc.getRange(row, 5).setNumberFormat("@").setValue(sell);   // text, so "60-62" never becomes a date
+      bc.getRange(row, 8).setValue(buy);   // buy price when the selling price was set
+    }
+  });
   SpreadsheetApp.flush();
-  return { ok: true, row: row, price: priceNote };
+  return { ok: true, row: rows[0] || 0, price: priceNote };
 }
