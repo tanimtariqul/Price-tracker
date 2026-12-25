@@ -121,7 +121,7 @@
 <div id="addCard" class="card hidden">
   <div class="itemname">Add item</div>
   <div class="label">Item name *</div>
-  <div class="row"><input id="addName" autocomplete="off" placeholder="e.g. Rui fish"></div>
+  <div class="row"><input id="addName" autocomplete="off" placeholder="e.g. Rice, Fish"></div>
   <div id="addList" class="list"></div>
   <div id="addChosen" class="note"></div>
   <div id="addUnitBox"><div class="label" style="margin-top:10px">Unit</div><div class="row"><select id="addUnit" style="flex:1;min-width:0;font-size:17px;padding:12px;border-radius:12px;border:1px solid #c5d1c9;background:inherit;color:inherit"><option>Kg</option><option selected>Pcs</option><option>Bag</option><option>Carton</option><option>Tin</option><option>Dzn</option><option>Set</option></select></div></div>
@@ -554,7 +554,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "16";
+const APP_VERSION = "17";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
