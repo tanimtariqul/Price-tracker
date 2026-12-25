@@ -12,6 +12,7 @@ This README is written so that any person or AI can understand and change the ap
 |---|---|
 | `index.html` | **The whole app**: HTML, CSS (in `<style>`) and JavaScript (in `<script>`). There is no build step, no framework and no npm. Edit it and push. |
 | `apps-script.gs` | Google Apps Script code that **writes** to the sheet (used only by "+ Add item"). This repo only keeps a copy. The live version is inside the Google Sheet (Extensions → Apps Script, file `PriceScanWrite`). |
+| `sw.js` | Service worker: keeps the page + scanner files on the phone so the app opens and scans offline (section 9). |
 | `README.md` | This file. |
 
 The app is a static page served from this GitHub repo. The owner opens it on his iPhone and has it saved to the Home Screen.
@@ -27,6 +28,7 @@ Google Sheet ──gviz CSV links──► index.html  ──POST JSON──► 
 
 - **Reading:** `index.html` stores no data. Every time the page opens, it downloads 4 ranges of the sheet as CSV through Google's public `gviz` links (`sheetUrl()` → `loadAll()`). For this to work, **the sheet must be shared as "Anyone with the link: Viewer"**. A private sheet returns an HTML login page, and the app then shows an error.
 - **Writing:** `addSave()` POSTs JSON to `CONFIG.WRITE_URL` (an Apps Script web app deployed as *Execute as: Me, Access: Anyone*). The script edits the sheet and returns `{ok:true,...}` or `{ok:false,error}`.
+- **Offline:** after every good load the data is saved on the phone (`localStorage` key `ps_data_v1`). If the sheet cannot be reached, that copy is shown under a red banner: **"⚠️ No internet — showing old data"** + when the data is from. Internet back = the app reloads fresh data by itself and the banner hides. Saving needs internet (clear alert, nothing is queued).
 
 ---
 
@@ -160,6 +162,8 @@ Home Screen web apps keep an old copy of the page. On every open, the app downlo
 
 👉 **Every time you change `index.html`, increase `APP_VERSION`** (near the bottom of the script). Otherwise the owner's phone may keep the old version.
 
+**Offline opening:** `sw.js` (service worker) caches `index.html` and the 3 zxing-wasm scanner files (reader `index.js`, `share.js`, `zxing_reader.wasm`) on the phone. Page = network-first (updates still arrive), scanner = cache-first, sheet data = network only (the app's own saved copy + red banner covers offline data). It installs after **one online open** of the new version; then the app opens, scans and searches offline. 👉 When you bump `APP_VERSION`, also bump the number in `CACHE` at the top of `sw.js` to match.
+
 ---
 
 ## 10. How to change common things
@@ -173,7 +177,7 @@ Home Screen web apps keep an old copy of the page. On every open, the app downlo
 | Change colors | CSS in `<style>`. Selling price = `.sellprice`, per piece = `.perpiece`, stale warning = `.sellchanged`. Dark mode rules start with `body.dark`. |
 | Add a barcode format | Add to `SCAN_FORMATS`. |
 | Change what Save writes | Edit `apps-script.gs`, paste it into the sheet's Apps Script file `PriceScanWrite`, then **Deploy → Manage deployments → Edit → New version** (keeps the same URL). A brand-new deployment gives a new URL → put it in `CONFIG.WRITE_URL`. |
-| Publish any app change | Edit `index.html`, **bump `APP_VERSION`**, commit and push to the default branch. |
+| Publish any app change | Edit `index.html`, **bump `APP_VERSION`** and the `CACHE` number in `sw.js` to match, commit and push to the default branch. |
 
 ---
 
@@ -198,3 +202,5 @@ Home Screen web apps keep an old copy of the page. On every open, the app downlo
 - Invoice links from the `Log` tab; uniform date format; dark mode switch; name-search aliases; auto-update with `APP_VERSION`.
 - **+ Add item** with the Apps Script write endpoint, live (20 Dec 2026).
 - **Refresh** now reloads the page to the empty start screen (20 Dec 2026).
+- Add item example changed to "e.g. Rice, Fish" (25 Dec 2026).
+- **Offline mode** (25 Dec 2026): last good sheet data kept on the phone; no internet = red "No internet — showing old data" banner with the data time, scan/search still work, saving blocked with a warning; `sw.js` keeps page + scanner on the phone so the app opens offline (needs one online open first).

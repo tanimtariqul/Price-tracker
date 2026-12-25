@@ -15,6 +15,10 @@
     that item's price details from the "Price Tracker" Google Sheet.
  2. Data: NOTHING is stored in this file. Every time the app opens (or you
     press Refresh) it reads the sheet live through Google's "gviz" CSV links.
+    The last good copy is also kept on the phone (localStorage): with no
+    internet the app shows that old data under a red "No internet" banner.
+    sw.js (service worker) keeps the page + scanner on the phone so the app
+    still opens and scans offline. Saving (+ Add item) needs internet.
  3. Lookup: scanned barcode -> "Barcodes" tab (column A) gives the Item Name
     (column B) -> that exact Item Name is found in "Price tracker" column A
     -> the row's prices are shown.
@@ -50,6 +54,9 @@
   h1 { font-size: 24px; margin: 14px 0 4px; }
   .status { font-size: 14px; color: #555; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .status.err { color: #b00020; }
+  .offline { background: #c62828; color: #fff; font-weight: 700; font-size: 17px; text-align: center;
+             border-radius: 12px; padding: 12px; margin-top: 10px; }
+  .offline small { display: block; font-weight: 600; font-size: 14px; margin-top: 2px; }
   button { font-size: 20px; border: 0; border-radius: 14px; padding: 16px; width: 100%; font-weight: 600; cursor: pointer; }
   .primary { background: #0a7cff; color: #fff; font-size: 22px; padding: 20px; margin-top: 12px; }
   .secondary { background: #fff; color: #0a7cff; border: 2px solid #0a7cff; }
@@ -108,6 +115,7 @@
 <body>
 
 <h1>Price Scan</h1>
+<div id="offlineBanner" class="offline hidden">⚠️ No internet — showing old data<small id="offlineSince"></small></div>
 <div id="status" class="status"><span id="statusText">Loading sheet…</span><span style="display:flex;gap:6px"><button class="small" id="addBtn">+ Add item</button><button class="small" id="refreshBtn">Refresh</button></span></div>
 
 <button class="primary" id="scanBtn">📷 Scan barcode</button>
@@ -223,6 +231,37 @@ async function getTab(tab, range) {
   return parseCSV(text);
 }
 
+/* ===================== OFFLINE (old data on the phone) =====================
+   After every good load, the data is saved in localStorage. If the sheet
+   cannot be reached, that copy is shown instead, under the red banner. */
+const DATA_KEY = "ps_data_v1";
+let lastSavedAt = null;   // when the data now on screen was fetched from the sheet
+function saveDataCopy() {
+  lastSavedAt = new Date().toISOString();
+  try { localStorage.setItem(DATA_KEY, JSON.stringify(
+    { savedAt: lastSavedAt, prices: PRICES, barcodes: BARCODES, settings: SETTINGS, log: LOG })); } catch (e) {}
+}
+function showOfflineBanner() {
+  const when = lastSavedAt ? new Date(lastSavedAt).toLocaleString([],
+    { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }) : "";
+  $("offlineSince").textContent = when ? "Data from " + when : "";
+  $("offlineBanner").classList.remove("hidden");
+}
+function hideOfflineBanner() { $("offlineBanner").classList.add("hidden"); }
+function loadDataCopy() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DATA_KEY) || "null");
+    if (!d || !d.prices || !d.prices.length) return false;
+    PRICES = d.prices; BARCODES = d.barcodes || []; SETTINGS = d.settings || {}; LOG = d.log || [];
+    lastSavedAt = d.savedAt || null;
+    showOfflineBanner();
+    setStatus(PRICES.length + " items, " + BARCODES.length + " barcodes · old data", true);
+    return true;
+  } catch (e) { return false; }
+}
+window.addEventListener("offline", () => { if (PRICES.length) showOfflineBanner(); });
+window.addEventListener("online", () => loadAll());   // internet back: reload fresh data, banner hides on success
+
 async function loadAll() {
   setStatus("Loading sheet…");
   const [p, b, s, lg] = await Promise.allSettled([
@@ -231,7 +270,10 @@ async function loadAll() {
     getTab(CONFIG.BARCODE_TAB, CONFIG.SETTINGS_RANGE),
     getTab(CONFIG.LOG_TAB, CONFIG.LOG_RANGE)
   ]);
-  if (p.status === "rejected") { setStatus(p.reason.message, true); return; }
+  if (p.status === "rejected") {
+    if (loadDataCopy()) return;   // no internet: old data + red banner
+    setStatus(p.reason.message, true); return;
+  }
 
   PRICES = p.value.map(r => ({
     name: r[0], unit: r[1], perPiece: r[2], newP: r[3], oldP: r[4], diff: r[5], newD: r[6], oldD: r[7], supplier: r[8]
@@ -250,6 +292,7 @@ async function loadAll() {
     ? lg.value.map(r => { const j = r[7] || ""; return { date: j, supplier: r[0], urls: j.split(/\s+/).filter(u => /^https?:\/\//.test(u)) }; }).filter(r => r.urls.length)
     : [];
 
+  if (b.status === "fulfilled" && s.status === "fulfilled") { saveDataCopy(); hideOfflineBanner(); }
   const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   let msg = PRICES.length + " items, " + BARCODES.length + " barcodes · " + t;
   if (b.status === "rejected") msg += ' · "Barcodes" tab not found';
@@ -502,6 +545,7 @@ async function addSave() {
   const isNew = !addItem, old = isNew ? NaN : num(addItem.newP), changed = !isNaN(old) && Math.abs(old - buy) > 0.001;
   if (changed && !confirm("⚠️ This item already has a buying price (" + old + " SAR).\nChange it to " + buy + " SAR?")) return;
   if (changed && sell && sell === addOldSell && !confirm("Buying price changed.\nKeep the same selling price (" + sell + " SAR)?")) { $("addSell").focus(); return; }
+  if (!navigator.onLine) { alert("⚠️ No internet. You can scan and search old data, but saving needs internet. Connect and try again."); return; }
   if (!CONFIG.WRITE_URL) { alert("Saving is not set up yet: the Apps Script link (WRITE_URL) is missing."); return; }
   const btn = $("addSave"); btn.disabled = true; btn.textContent = "Saving…";
   try {
@@ -554,7 +598,7 @@ $("nameInput").addEventListener("input", nameSearch);
    Home-screen apps keep an old copy of this page. On every open, fetch the
    newest index.html and, if its APP_VERSION differs, reload once.
    When you change this file, bump APP_VERSION. */
-const APP_VERSION = "17";
+const APP_VERSION = "18";
 (async function checkUpdate() {
   try {
     const res = await fetch(location.pathname + "?v=" + Date.now(), { cache: "reload" });
@@ -565,6 +609,11 @@ const APP_VERSION = "17";
     }
   } catch (e) {}
 })();
+
+/* ===================== OFFLINE APP (service worker) =====================
+   sw.js keeps this page and the scanner files on the phone, so the app
+   opens and scans with no internet. It needs one online open to install. */
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 /* ===================== DARK THEME SWITCH (small, at the bottom; choice is remembered) ===================== */
 function setDark(on) {
